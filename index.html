@@ -429,3 +429,550 @@
           <input type="text" id="dDetalle" placeholder="Ej: Fruta">
         </div>
       </div>
+      <div class="fila">
+        <div>
+          <label>Valor ($):</label>
+          <input type="number" id="dValor" step="0.01" inputmode="decimal" placeholder="Ej: 10">
+        </div>
+        <div style="display:flex; align-items:end;">
+          <button id="btnGuardarDuena">Registrar mi egreso</button>
+        </div>
+      </div>
+      <div id="msgDuena" class="msg"></div>
+      <div class="tabla-wrap" style="margin-top:12px;">
+        <table>
+          <thead>
+            <tr><th>Fecha</th><th>Detalle</th><th>Valor ($)</th></tr>
+          </thead>
+          <tbody id="tbodyDuena"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- MODAL VISOR DE FOTO -->
+<div id="modalFoto" class="modal oculto" onclick="cerrarModalFoto()">
+  <div class="modal-contenido" onclick="event.stopPropagation()">
+    <img id="imgModal" src="" alt="Foto del odómetro">
+    <button onclick="cerrarModalFoto()" style="margin-top:12px;">Cerrar foto</button>
+  </div>
+</div>
+
+<!-- Firebase SDK v10 -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
+  import { getFirestore, collection, doc, setDoc, addDoc, deleteDoc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
+
+  const firebaseConfig = {
+    apiKey: "AIzaSyAnGlvoMz90XgH3fsXngE8aTMMP2GNyclU",
+    authDomain: "taxi-tc-e5c3c.firebaseapp.com",
+    projectId: "taxi-tc-e5c3c",
+    storageBucket: "taxi-tc-e5c3c.firebasestorage.app",
+    messagingSenderId: "38872470745",
+    appId: "1:38872470745:web:34d90a1f6ec176fc6d5ac8",
+    measurementId: "G-4WGFYEQZF4"
+  };
+
+  const CORREOS_DUENOS = ["mcueva@taxitc.app", "ltoledo@taxi.app"];
+  const WHATSAPP_DUENA = "593993112042";
+
+  const PERFIL_CONDUCTOR = {
+    "eruano@taxitc.app": { taxiId: "taxi1", nombre: "Eder Ruano" },
+    "ltoledo@taxi.app": { taxiId: "taxi2", nombre: "Luis Toledo" }
+  };
+
+  const app = initializeApp(firebaseConfig);
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+
+  // Fechas por defecto
+  const hoy = new Date();
+  document.getElementById("cFecha").value = hoy.toISOString().slice(0, 10);
+  document.getElementById("dFecha").value = hoy.toISOString().slice(0, 10);
+  document.getElementById("filtroMes").value = hoy.toISOString().slice(0, 7);
+
+  // Cálculo automático de Valor del día = Efectivo + Banco Pichincha + Banco de Loja
+  function actualizarValorDiaAuto() {
+    const ef = parseFloat(document.getElementById("cEfectivo").value) || 0;
+    const tp = parseFloat(document.getElementById("cTransPichincha").value) || 0;
+    const tl = parseFloat(document.getElementById("cTransLoja").value) || 0;
+    document.getElementById("cValorDia").value = (ef + tp + tl).toFixed(2);
+  }
+  document.getElementById("cEfectivo").addEventListener("input", actualizarValorDiaAuto);
+  document.getElementById("cTransPichincha").addEventListener("input", actualizarValorDiaAuto);
+  document.getElementById("cTransLoja").addEventListener("input", actualizarValorDiaAuto);
+
+  // Botón directo para tomar foto y mostrar vista previa
+  document.getElementById("btnTomarFoto").onclick = () => {
+    document.getElementById("cFoto").click();
+  };
+  document.getElementById("cFoto").addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    const prev = document.getElementById("previewFoto");
+    const btn = document.getElementById("btnTomarFoto");
+    if (file) {
+      prev.src = URL.createObjectURL(file);
+      prev.classList.remove("oculto");
+      btn.textContent = "📷 Cambiar foto del odómetro";
+      btn.style.background = "#1b5e20";
+    } else {
+      prev.classList.add("oculto");
+      btn.textContent = "📷 Tomar foto del odómetro";
+      btn.style.background = "#0284c7";
+    }
+  });
+
+  let configUnidades = {
+    taxi1: { placa: "LBD 6956", kmBase: 26034, pagoChofer: 15 },
+    taxi2: { placa: "EN MATRÍCULA", kmBase: 0, pagoChofer: 15 }
+  };
+  let vistaActual = "taxi1";
+  let registros = [];
+  let egresosDuena = [];
+  let chart = null;
+
+  // Botones para alternar entre Modo Chofer y Modo Dueño (Luis)
+  const barraModo = document.getElementById("barraModo");
+  const btnModoChofer = document.getElementById("btnModoChofer");
+  const btnModoDueno = document.getElementById("btnModoDueno");
+
+  function activarModo(modo) {
+    const cond = document.getElementById("modConductor");
+    const duena = document.getElementById("modDuena");
+    if (modo === "chofer") {
+      cond.classList.remove("oculto");
+      duena.classList.add("oculto");
+      btnModoChofer.classList.add("activo");
+      btnModoDueno.classList.remove("activo");
+    } else {
+      duena.classList.remove("oculto");
+      cond.classList.add("oculto");
+      btnModoDueno.classList.add("activo");
+      btnModoChofer.classList.remove("activo");
+      renderizarDuena();
+    }
+  }
+  btnModoChofer.onclick = () => activarModo("chofer");
+  btnModoDueno.onclick = () => activarModo("dueno");
+
+  window.abrirModalFoto = (src) => {
+    document.getElementById("imgModal").src = src;
+    document.getElementById("modalFoto").classList.remove("oculto");
+  };
+  window.cerrarModalFoto = () => {
+    document.getElementById("modalFoto").classList.add("oculto");
+    document.getElementById("imgModal").src = "";
+  };
+
+  function comprimirImagen(file, maxAncho = 800, calidad = 0.6) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const escala = Math.min(1, maxAncho / img.width);
+          const canvas = document.createElement("canvas");
+          canvas.width = img.width * escala;
+          canvas.height = img.height * escala;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", calidad));
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function refrescarEtiquetasPlacas() {
+    const p1 = configUnidades.taxi1.placa;
+    const p2 = configUnidades.taxi2.placa;
+    document.getElementById("subUnidades").textContent = `Socios: Michelle Cueva y Luis Toledo · ${p1} | ${p2}`;
+    document.getElementById("tabTaxi1").textContent = `Taxi 1 (${p1})`;
+    document.getElementById("tabTaxi2").textContent = `Taxi 2 (${p2})`;
+
+    const sel = document.getElementById("cTaxiId");
+    sel.options[0].text = `Taxi 1 - ${p1}`;
+    sel.options[1].text = `Taxi 2 - ${p2}`;
+
+    document.getElementById("cfgPlaca1").value = p1;
+    document.getElementById("cfgKm1").value = configUnidades.taxi1.kmBase;
+    document.getElementById("cfgChofer1").value = configUnidades.taxi1.pagoChofer;
+    document.getElementById("cfgPlaca2").value = p2;
+    document.getElementById("cfgKm2").value = configUnidades.taxi2.kmBase;
+    document.getElementById("cfgChofer2").value = configUnidades.taxi2.pagoChofer;
+  }
+
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.onclick = () => {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("activo"));
+      btn.classList.add("activo");
+      vistaActual = btn.dataset.vista;
+      renderizarDuena();
+    };
+  });
+
+  document.getElementById("btnToggleCfg").onclick = () => {
+    document.getElementById("panelConfig").classList.toggle("oculto");
+  };
+
+  document.getElementById("btnGuardarCfg").onclick = async () => {
+    const msg = document.getElementById("msgCfg");
+    const nuevaCfg = {
+      taxi1: {
+        placa: document.getElementById("cfgPlaca1").value.trim() || "LBD 6956",
+        kmBase: parseFloat(document.getElementById("cfgKm1").value) || 0,
+        pagoChofer: parseFloat(document.getElementById("cfgChofer1").value) || 0
+      },
+      taxi2: {
+        placa: document.getElementById("cfgPlaca2").value.trim() || "EN MATRÍCULA",
+        kmBase: parseFloat(document.getElementById("cfgKm2").value) || 0,
+        pagoChofer: parseFloat(document.getElementById("cfgChofer2").value) || 0
+      }
+    };
+    try {
+      await setDoc(doc(db, "configuracion", "unidades"), nuevaCfg);
+      msg.className = "msg ok";
+      msg.textContent = "Configuración actualizada en tiempo real.";
+    } catch (e) {
+      msg.className = "msg err";
+      msg.textContent = "Error al guardar: " + e.message;
+    }
+  };
+
+  document.getElementById("btnLogin").onclick = async () => {
+    let usuario = document.getElementById("loginUsuario").value.trim().toLowerCase();
+    if (!usuario.includes("@")) {
+      if (usuario === "ltoledo") {
+        usuario = "ltoledo@taxi.app";
+      } else {
+        usuario = usuario + "@taxitc.app";
+      }
+    }
+    const pass = document.getElementById("loginPass").value;
+    const msg = document.getElementById("msgLogin");
+    try {
+      await signInWithEmailAndPassword(auth, usuario, pass);
+      msg.textContent = "";
+    } catch (e) {
+      msg.className = "msg err";
+      msg.textContent = "Usuario o contraseña incorrectos.";
+    }
+  };
+
+  document.getElementById("btnSalir").onclick = () => signOut(auth);
+
+  onAuthStateChanged(auth, (user) => {
+    const login = document.getElementById("modLogin");
+    const cond = document.getElementById("modConductor");
+    const duena = document.getElementById("modDuena");
+    const salir = document.getElementById("btnSalir");
+
+    if (!user) {
+      login.classList.remove("oculto");
+      cond.classList.add("oculto");
+      duena.classList.add("oculto");
+      barraModo.classList.add("oculto");
+      salir.classList.add("oculto");
+      return;
+    }
+
+    login.classList.add("oculto");
+    salir.classList.remove("oculto");
+
+    const correo = user.email.toLowerCase();
+    const esDueno = CORREOS_DUENOS.includes(correo);
+    const perfil = PERFIL_CONDUCTOR[correo];
+
+    onSnapshot(doc(db, "configuracion", "unidades"), (snap) => {
+      if (snap.exists()) {
+        configUnidades = snap.data();
+        refrescarEtiquetasPlacas();
+        if (esDueno) renderizarDuena();
+      }
+    });
+
+    if (esDueno && perfil) {
+      barraModo.classList.remove("oculto");
+      document.getElementById("cTaxiId").value = perfil.taxiId;
+      document.getElementById("cConductor").value = perfil.nombre;
+      escucharDatosDuena();
+      activarModo("chofer");
+    } else if (esDueno) {
+      barraModo.classList.add("oculto");
+      duena.classList.remove("oculto");
+      cond.classList.add("oculto");
+      escucharDatosDuena();
+    } else {
+      barraModo.classList.add("oculto");
+      cond.classList.remove("oculto");
+      duena.classList.add("oculto");
+      if (perfil) {
+        document.getElementById("cTaxiId").value = perfil.taxiId;
+        document.getElementById("cConductor").value = perfil.nombre;
+      }
+    }
+  });
+
+  document.getElementById("btnGuardarDia").onclick = async () => {
+    const taxiId = document.getElementById("cTaxiId").value;
+    const fecha = document.getElementById("cFecha").value;
+    const conductor = document.getElementById("cConductor").value;
+    const kmFinal = parseFloat(document.getElementById("cKmFinal").value);
+    const foto = document.getElementById("cFoto").files[0];
+    const combustible = parseFloat(document.getElementById("cCombustible").value) || 0;
+    const egresoDetalle = document.getElementById("cEgresoDetalle").value.trim() || "-";
+    const egresoValor = parseFloat(document.getElementById("cEgresoValor").value) || 0;
+    const efectivo = parseFloat(document.getElementById("cEfectivo").value) || 0;
+    const transPichincha = parseFloat(document.getElementById("cTransPichincha").value) || 0;
+    const transLoja = parseFloat(document.getElementById("cTransLoja").value) || 0;
+    const transferencia = transPichincha + transLoja;
+    const valorDia = efectivo + transferencia;
+    const msg = document.getElementById("msgConductor");
+
+    if (!fecha || !kmFinal || !foto || valorDia <= 0) {
+      msg.className = "msg err";
+      msg.textContent = "Completa fecha, km final, foto y efectivo o transferencia mayor a 0.";
+      return;
+    }
+
+    msg.className = "msg";
+    msg.textContent = "Comprimiendo foto y guardando...";
+
+    try {
+      const fotoUrl = await comprimirImagen(foto);
+
+      await addDoc(collection(db, "registros_diarios"), {
+        taxiId, fecha, conductor, kmFinal, fotoUrl,
+        combustible, egresoDetalle, egresoValor,
+        efectivo, transPichincha, transLoja, transferencia, valorDia,
+        creadoEn: new Date().toISOString()
+      });
+
+      msg.className = "msg ok";
+      msg.textContent = `Guardado en ${configUnidades[taxiId].placa}.`;
+
+      const textoWA =
+        `*REPORTE DIARIO - TAXI TC*\n` +
+        `• *Unidad:* ${configUnidades[taxiId].placa}\n` +
+        `• *Fecha:* ${fecha}\n` +
+        `• *Conductor:* ${conductor}\n` +
+        `• *Km final:* ${kmFinal}\n` +
+        `• *Combustible:* $${combustible.toFixed(2)}\n` +
+        `• *Egreso:* ${egresoDetalle} ($${egresoValor.toFixed(2)})\n` +
+        `• *Efectivo:* $${efectivo.toFixed(2)}\n` +
+        `• *Transf. Banco Pichincha:* $${transPichincha.toFixed(2)}\n` +
+        `• *Transf. Banco de Loja:* $${transLoja.toFixed(2)}\n` +
+        `• *Total del día:* $${valorDia.toFixed(2)}\n\n` +
+        `Foto del odómetro guardada en la app.`;
+
+      const btnWA = document.getElementById("btnWhatsApp");
+      btnWA.classList.remove("oculto");
+      btnWA.onclick = () => {
+        const url = `https://wa.me/${WHATSAPP_DUENA}?text=${encodeURIComponent(textoWA)}`;
+        window.open(url, "_blank");
+      };
+
+      document.getElementById("cKmFinal").value = "";
+      document.getElementById("cFoto").value = "";
+      document.getElementById("previewFoto").classList.add("oculto");
+      document.getElementById("btnTomarFoto").textContent = "📷 Tomar foto del odómetro";
+      document.getElementById("btnTomarFoto").style.background = "#0284c7";
+      document.getElementById("cCombustible").value = "";
+      document.getElementById("cEgresoDetalle").value = "";
+      document.getElementById("cEgresoValor").value = "0";
+      document.getElementById("cEfectivo").value = "0";
+      document.getElementById("cTransPichincha").value = "0";
+      document.getElementById("cTransLoja").value = "0";
+      document.getElementById("cValorDia").value = "0.00";
+    } catch (e) {
+      msg.className = "msg err";
+      msg.textContent = "Error al guardar: " + e.message;
+    }
+  };
+
+  document.getElementById("btnGuardarDuena").onclick = async () => {
+    const fecha = document.getElementById("dFecha").value;
+    const detalle = document.getElementById("dDetalle").value.trim();
+    const valor = parseFloat(document.getElementById("dValor").value);
+    const msg = document.getElementById("msgDuena");
+
+    if (!fecha || !detalle || !valor || valor <= 0) {
+      msg.className = "msg err";
+      msg.textContent = "Ingresa fecha, detalle y valor mayor a 0.";
+      return;
+    }
+
+    await addDoc(collection(db, "egresos_duena"), { fecha, detalle, valor });
+    msg.className = "msg ok";
+    msg.textContent = "Egreso personal registrado.";
+    document.getElementById("dDetalle").value = "";
+    document.getElementById("dValor").value = "";
+  };
+
+  function escucharDatosDuena() {
+    onSnapshot(query(collection(db, "registros_diarios"), orderBy("fecha", "asc")), (snap) => {
+      registros = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderizarDuena();
+    });
+    onSnapshot(query(collection(db, "egresos_duena"), orderBy("fecha", "desc")), (snap) => {
+      egresosDuena = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderizarDuena();
+    });
+  }
+
+  document.getElementById("filtroMes").onchange = renderizarDuena;
+
+  function procesarPorTaxi(taxiId) {
+    const cfg = configUnidades[taxiId];
+    let kmAnterior = cfg.kmBase;
+    return registros
+      .filter(r => (r.taxiId || "taxi1") === taxiId)
+      .map(r => {
+        const kmInicial = kmAnterior;
+        const totalKm = Math.max(0, r.kmFinal - kmInicial);
+        kmAnterior = r.kmFinal;
+        const totalDuena = r.valorDia - cfg.pagoChofer - (r.egresoValor || 0);
+        return {
+          ...r,
+          taxiId,
+          placaActual: cfg.placa,
+          kmInicial,
+          totalKm,
+          efectivo: r.efectivo || 0,
+          transPichincha: r.transPichincha || 0,
+          transLoja: r.transLoja || 0,
+          chofer: cfg.pagoChofer,
+          totalDuena
+        };
+      });
+  }
+
+  function renderizarDuena() {
+    const mes = document.getElementById("filtroMes").value;
+    const proc1 = procesarPorTaxi("taxi1");
+    const proc2 = procesarPorTaxi("taxi2");
+
+    let base = [];
+    let titulo = "";
+    if (vistaActual === "taxi1") {
+      base = proc1;
+      titulo = `Resumen mensual · Taxi 1 (${configUnidades.taxi1.placa})`;
+    } else if (vistaActual === "taxi2") {
+      base = proc2;
+      titulo = `Resumen mensual · Taxi 2 (${configUnidades.taxi2.placa})`;
+    } else {
+      base = [...proc1, ...proc2].sort((a, b) => a.fecha.localeCompare(b.fecha));
+      titulo = "Resumen mensual · Ambos taxis combinados";
+    }
+    document.getElementById("tituloGrafico").textContent = titulo;
+
+    const delMes = base.filter(r => r.fecha.startsWith(mes));
+    const misGastosMes = egresosDuena.filter(e => e.fecha.startsWith(mes));
+
+    const sumKm = delMes.reduce((a, b) => a + b.totalKm, 0);
+    const sumComb = delMes.reduce((a, b) => a + (b.combustible || 0), 0);
+    const sumEf = delMes.reduce((a, b) => a + (b.efectivo || 0), 0);
+    const sumTp = delMes.reduce((a, b) => a + (b.transPichincha || 0), 0);
+    const sumTl = delMes.reduce((a, b) => a + (b.transLoja || 0), 0);
+    const sumValor = delMes.reduce((a, b) => a + (b.valorDia || 0), 0);
+    const sumChofer = delMes.reduce((a, b) => a + b.chofer, 0);
+    const sumEgrTaxi = delMes.reduce((a, b) => a + (b.egresoValor || 0), 0);
+    const sumDuena = delMes.reduce((a, b) => a + b.totalDuena, 0);
+    const sumMisGastos = misGastosMes.reduce((a, b) => a + b.valor, 0);
+
+    document.getElementById("kKm").textContent = `${sumKm.toLocaleString()} km`;
+    document.getElementById("kComb").textContent = `$${sumComb.toFixed(2)}`;
+    document.getElementById("kEfectivo").textContent = `$${sumEf.toFixed(2)}`;
+    document.getElementById("kTransPichincha").textContent = `$${sumTp.toFixed(2)}`;
+    document.getElementById("kTransLoja").textContent = `$${sumTl.toFixed(2)}`;
+    document.getElementById("kValor").textContent = `$${sumValor.toFixed(2)}`;
+    document.getElementById("kChofer").textContent = `$${sumChofer.toFixed(2)}`;
+    document.getElementById("kEgrTaxi").textContent = `$${sumEgrTaxi.toFixed(2)}`;
+    document.getElementById("kDuena").textContent = `$${sumDuena.toFixed(2)}`;
+    document.getElementById("kEgrDuena").textContent = `$${sumMisGastos.toFixed(2)}`;
+    document.getElementById("kNeto").textContent = `$${(sumDuena - sumMisGastos).toFixed(2)}`;
+
+    const tbody = document.getElementById("tbodyDiario");
+    tbody.innerHTML = "";
+    delMes.forEach(r => {
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><span class="badge ${r.taxiId === 'taxi2' ? 'badge-t2' : ''}">${r.placaActual}</span></td>
+        <td>${r.fecha}</td>
+        <td>${r.conductor}</td>
+        <td>${r.kmInicial}</td>
+        <td>${r.kmFinal}</td>
+        <td><strong>${r.totalKm}</strong></td>
+        <td>$${(r.combustible || 0).toFixed(2)}</td>
+        <td>$${(r.efectivo || 0).toFixed(2)}</td>
+        <td>$${(r.transPichincha || 0).toFixed(2)}</td>
+        <td>$${(r.transLoja || 0).toFixed(2)}</td>
+        <td>$${(r.valorDia || 0).toFixed(2)}</td>
+        <td>$${r.chofer.toFixed(2)}</td>
+        <td>${r.egresoDetalle}</td>
+        <td>$${(r.egresoValor || 0).toFixed(2)}</td>
+        <td><strong>$${r.totalDuena.toFixed(2)}</strong></td>
+        <td></td>
+        <td></td>
+      `;
+      const tdFoto = tr.children[tr.children.length - 2];
+      if (r.fotoUrl) {
+        const btn = document.createElement("button");
+        btn.className = "btn-ver";
+        btn.textContent = "Ver";
+        btn.onclick = () => window.abrirModalFoto(r.fotoUrl);
+        tdFoto.appendChild(btn);
+      } else {
+        tdFoto.textContent = "-";
+      }
+
+      const tdAccion = tr.lastElementChild;
+      const btnDel = document.createElement("button");
+      btnDel.className = "btn-borrar";
+      btnDel.textContent = "Borrar";
+      btnDel.onclick = async () => {
+        if (confirm(`¿Seguro que deseas eliminar el registro del ${r.fecha} (${r.conductor})?`)) {
+          try {
+            await deleteDoc(doc(db, "registros_diarios", r.id));
+          } catch (e) {
+            alert("Error al eliminar: " + e.message);
+          }
+        }
+      };
+      tdAccion.appendChild(btnDel);
+
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById("tbodyDuena").innerHTML = misGastosMes.map(e => `
+      <tr><td>${e.fecha}</td><td>${e.detalle}</td><td>$${e.valor.toFixed(2)}</td></tr>
+    `).join("");
+
+    const labels = delMes.map(r => vistaActual === "todos" ? `${r.fecha.slice(8,10)} (${r.taxiId === 'taxi1' ? 'T1' : 'T2'})` : r.fecha.slice(8, 10));
+    const dataDuena = delMes.map(r => r.totalDuena);
+    const dataValor = delMes.map(r => r.valorDia);
+
+    if (chart) chart.destroy();
+    chart = new Chart(document.getElementById("graficoMensual"), {
+      type: "bar",
+      data: {
+        labels,
+        datasets: [
+          { label: "Valor del día ($)", data: dataValor, backgroundColor: "#3a6073" },
+          { label: "Total dueña ($)", data: dataDuena, backgroundColor: "#1b5e20" }
+        ]
+      },
+      options: { responsive: true, scales: { y: { beginAtZero: true } } }
+    });
+  }
+
+  refrescarEtiquetasPlacas();
+</script>
+</body>
+</html>
