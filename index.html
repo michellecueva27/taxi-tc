@@ -34,6 +34,17 @@
       flex-wrap: wrap;
       gap: 8px;
     }
+    .header-marca {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .header-logo {
+      width: 44px;
+      height: 44px;
+      object-fit: contain;
+      border-radius: 8px;
+    }
     h1 { margin: 0; color: #1f3a52; font-size: 22px; }
     h2 { margin: 0 0 12px 0; color: #1f3a52; font-size: 17px; }
     h3 { margin: 0 0 8px 0; color: #3a6073; font-size: 14px; }
@@ -197,9 +208,12 @@
 
   <!-- ENCABEZADO -->
   <div class="card header">
-    <div>
-      <h1>Taxi TC · Control de 2 Unidades</h1>
-      <p class="sub" id="subUnidades">Socios: Michelle Cueva y Luis Toledo</p>
+    <div class="header-marca">
+      <img src="Yellow%20and%20Black%20Bold%20Urban%20Taxi%20Logo.png" alt="Logo Taxi TC" class="header-logo">
+      <div>
+        <h1>Taxi TC · Control de 2 Unidades</h1>
+        <p class="sub" id="subUnidades">Socios: Michelle Cueva y Luis Toledo</p>
+      </div>
     </div>
     <button id="btnSalir" class="btn-sec oculto">Cerrar sesión</button>
   </div>
@@ -210,9 +224,14 @@
     <button id="btnModoDueno" class="modo-btn">Modo Dueño</button>
   </div>
 
-  <!-- MÓDULO 0: LOGIN POR USUARIO -->
+  <!-- MÓDULO 0: LOGIN POR USUARIO CON LOGO TAXI TC -->
   <div id="modLogin" class="card" style="max-width:420px; margin:20px auto;">
-    <h2>Iniciar sesión</h2>
+    <div style="text-align:center; margin-bottom:14px;">
+      <img src="Yellow%20and%20Black%20Bold%20Urban%20Taxi%20Logo.png" alt="Logo Taxi TC" style="width:110px; height:110px; object-fit:contain; border-radius:16px;">
+      <h1 style="margin:8px 0 2px 0; font-size:26px; color:#1f3a52;">Taxi TC</h1>
+      <p class="sub">Control de 2 Unidades</p>
+    </div>
+    <h2 style="text-align:center;">Iniciar sesión</h2>
     <label>Usuario:</label>
     <input type="text" id="loginUsuario" placeholder="Ej: mcueva, eruano o ltoledo" autocapitalize="none" autocomplete="username">
     <label>Contraseña:</label>
@@ -247,4 +266,166 @@
     <label>Foto del kilometraje final (obligatoria):</label>
     <input type="file" id="cFoto" accept="image/*" capture="environment" style="display:none;">
     <button type="button" id="btnTomarFoto" style="background:#0284c7; margin-top:6px;">📷 Tomar foto del odómetro</button>
-    <img id="previewFoto" class="oculto" style="width:100%; max-height:200px; object-fit:cover; border-radius:8px; margin-top:8px; border:1
+    <img id="previewFoto" class="oculto" style="width:100%; max-height:200px; object-fit:cover; border-radius:8px; margin-top:8px; border:1px solid #cbd5e1;" alt="Vista previa">
+
+    <label>Combustible puesto hoy ($):</label>
+    <input type="number" id="cCombustible" step="0.01" inputmode="decimal" placeholder="Ej: 30">
+
+    <div class="fila">
+      <div>
+        <label>Detalle de egreso (si hubo):</label>
+        <input type="text" id="cEgresoDetalle" placeholder="Ej: Arreglo llanta">
+      </div>
+      <div>
+        <label>Valor egreso ($):</label>
+        <input type="number" id="cEgresoValor" step="0.01" inputmode="decimal" value="0">
+      </div>
+    </div>
+
+    <label>Efectivo entregado ($):</label>
+    <input type="number" id="cEfectivo" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 30">
+
+    <div class="fila">
+      <div>
+        <label>Transferencia Banco Pichincha ($):</label>
+        <input type="number" id="cTransPichincha" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 20">
+      </div>
+      <div>
+        <label>Transferencia Banco de Loja ($):</label>
+        <input type="number" id="cTransLoja" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 15">
+      </div>
+    </div>
+
+    <label>Valor del día ($) (auto: Efectivo + Pichincha + Loja):</label>
+    <input type="number" id="cValorDia" step="0.01" value="0.00" readonly>
+
+    <button id="btnGuardarDia" class="btn-verde">Guardar Registro del Día</button>
+    <button id="btnWhatsApp" class="oculto" style="background:#25D366; color:#fff;">Enviar reporte por WhatsApp a la dueña</button>
+    <div id="msgConductor" class="msg"></div>
+  </div>
+
+  <!-- MÓDULO 2: DUEÑA / DUEÑO -->
+  <div id="modDuena" class="oculto">
+
+    <!-- Pestañas de unidad y mes -->
+    <div class="card">
+      <div class="tabs">
+        <button class="tab-btn activo" data-vista="taxi1" id="tabTaxi1">Taxi 1 (LBD 6956)</button>
+        <button class="tab-btn" data-vista="taxi2" id="tabTaxi2">Taxi 2 (EN MATRÍCULA)</button>
+        <button class="tab-btn" data-vista="todos" id="tabTodos">Todos (Combinado)</button>
+      </div>
+      <div class="fila">
+        <div>
+          <label>Mes a consultar:</label>
+          <input type="month" id="filtroMes">
+        </div>
+        <div style="display:flex; align-items:end;">
+          <button id="btnToggleCfg" class="btn-sec" style="width:100%; padding:11px;">Editar placas / km base / pago chofer</button>
+        </div>
+      </div>
+
+      <!-- Configuración editable de placas -->
+      <div id="panelConfig" class="oculto" style="margin-top:14px;">
+        <div class="fila">
+          <div class="caja-config">
+            <h3>Taxi 1 (ID: taxi1)</h3>
+            <label>Placa:</label>
+            <input type="text" id="cfgPlaca1" value="LBD 6956">
+            <div class="fila">
+              <div>
+                <label>Km base inicial:</label>
+                <input type="number" id="cfgKm1" value="26034">
+              </div>
+              <div>
+                <label>Pago chofer/día ($):</label>
+                <input type="number" id="cfgChofer1" value="15" step="0.50">
+              </div>
+            </div>
+          </div>
+
+          <div class="caja-config">
+            <h3>Taxi 2 (ID: taxi2)</h3>
+            <label>Placa (cámbiala cuando salga):</label>
+            <input type="text" id="cfgPlaca2" value="EN MATRÍCULA">
+            <div class="fila">
+              <div>
+                <label>Km base inicial:</label>
+                <input type="number" id="cfgKm2" value="0">
+              </div>
+              <div>
+                <label>Pago chofer/día ($):</label>
+                <input type="number" id="cfgChofer2" value="15" step="0.50">
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="btnGuardarCfg" class="btn-verde">Guardar configuración de placas y valores</button>
+        <div id="msgCfg" class="msg"></div>
+      </div>
+    </div>
+
+    <!-- Indicadores acumulados -->
+    <div class="kpis">
+      <div class="kpi"><span>KM RECORRIDOS</span><strong id="kKm">0 km</strong></div>
+      <div class="kpi"><span>COMBUSTIBLE</span><strong id="kComb">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#1b5e20;"><span>EFECTIVO</span><strong id="kEfectivo">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#f59e0b;"><span>B. PICHINCHA</span><strong id="kTransPichincha">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#0284c7;"><span>B. DE LOJA</span><strong id="kTransLoja">$0.00</strong></div>
+      <div class="kpi"><span>VALOR DEL DÍA</span><strong id="kValor">$0.00</strong></div>
+      <div class="kpi"><span>PAGO CHOFER</span><strong id="kChofer">$0.00</strong></div>
+      <div class="kpi"><span>EGRESOS TAXI</span><strong id="kEgrTaxi">$0.00</strong></div>
+      <div class="kpi"><span>TOTAL DUEÑA</span><strong id="kDuena">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#9b1c1c;"><span>MIS GASTOS</span><strong id="kEgrDuena">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#1b5e20;"><span>NETO REAL</span><strong id="kNeto">$0.00</strong></div>
+    </div>
+
+    <!-- Gráfico mensual -->
+    <div class="card">
+      <h2 id="tituloGrafico">Resumen visual mensual</h2>
+      <canvas id="graficoMensual" height="100"></canvas>
+    </div>
+
+    <!-- Tabla diaria -->
+    <div class="card">
+      <h2>Detalle diario (cada taxi calcula su propio km)</h2>
+      <div class="tabla-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Taxi / Placa</th>
+              <th>Fecha</th>
+              <th>Conductor</th>
+              <th>Km inicial</th>
+              <th>Km final</th>
+              <th>Total km</th>
+              <th>Combustible</th>
+              <th>Efectivo</th>
+              <th>B. Pichincha</th>
+              <th>B. de Loja</th>
+              <th>Valor del día</th>
+              <th>Chofer</th>
+              <th>Egreso (detalle)</th>
+              <th>Egreso ($)</th>
+              <th>Total dueña</th>
+              <th>Foto</th>
+              <th>Acción</th>
+            </tr>
+          </thead>
+          <tbody id="tbodyDiario"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Egresos personales -->
+    <div class="card">
+      <h2>Mis egresos / retiros personales (ej: $10 en fruta)</h2>
+      <div class="fila">
+        <div>
+          <label>Fecha:</label>
+          <input type="date" id="dFecha">
+        </div>
+        <div>
+          <label>Detalle:</label>
+          <input type="text" id="dDetalle" placeholder="Ej: Fruta">
+        </div>
+      </div>
