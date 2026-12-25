@@ -143,7 +143,7 @@
     }
     .badge-t2 { background: #fff8e1; color: #8d5a00; }
     .tabla-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 920px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 980px; }
     th, td { border: 1px solid #d0d7de; padding: 8px; text-align: center; }
     th { background: #1f3a52; color: #fff; font-size: 12px; }
     tr:nth-child(even) { background: #f8fafc; }
@@ -157,7 +157,6 @@
     .msg { margin-top: 10px; font-size: 13px; font-weight: bold; text-align: center; }
     .ok { color: #1b5e20; }
     .err { color: #9b1c1c; }
-    .nota-comp { display: block; font-size: 10px; color: #5a6978; margin-top: 2px; }
     .modal {
       position: fixed;
       inset: 0;
@@ -255,21 +254,21 @@
       </div>
     </div>
 
+    <label>Efectivo entregado ($):</label>
+    <input type="number" id="cEfectivo" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 30">
+
     <div class="fila">
       <div>
-        <label>Efectivo entregado ($):</label>
-        <input type="number" id="cEfectivo" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 30">
+        <label>Transferencia Banco Pichincha ($):</label>
+        <input type="number" id="cTransPichincha" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 20">
       </div>
       <div>
-        <label>Transferencia ($):</label>
-        <input type="number" id="cTransferencia" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 20">
+        <label>Transferencia Banco de Loja ($):</label>
+        <input type="number" id="cTransLoja" step="0.01" inputmode="decimal" value="0" placeholder="Ej: 15">
       </div>
     </div>
 
-    <label>N° comprobante / Banco (si hubo transferencia):</label>
-    <input type="text" id="cComprobante" placeholder="Ej: Pichincha - 12345">
-
-    <label>Valor del día ($) (auto: Efectivo + Transferencia):</label>
+    <label>Valor del día ($) (auto: Efectivo + Pichincha + Loja):</label>
     <input type="number" id="cValorDia" step="0.01" value="0.00" readonly>
 
     <button id="btnGuardarDia" class="btn-verde">Guardar Registro del Día</button>
@@ -342,7 +341,8 @@
       <div class="kpi"><span>KM RECORRIDOS</span><strong id="kKm">0 km</strong></div>
       <div class="kpi"><span>COMBUSTIBLE</span><strong id="kComb">$0.00</strong></div>
       <div class="kpi" style="border-left-color:#1b5e20;"><span>EFECTIVO</span><strong id="kEfectivo">$0.00</strong></div>
-      <div class="kpi" style="border-left-color:#0284c7;"><span>TRANSFERENCIAS</span><strong id="kTransferencia">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#f59e0b;"><span>B. PICHINCHA</span><strong id="kTransPichincha">$0.00</strong></div>
+      <div class="kpi" style="border-left-color:#0284c7;"><span>B. DE LOJA</span><strong id="kTransLoja">$0.00</strong></div>
       <div class="kpi"><span>VALOR DEL DÍA</span><strong id="kValor">$0.00</strong></div>
       <div class="kpi"><span>PAGO CHOFER</span><strong id="kChofer">$0.00</strong></div>
       <div class="kpi"><span>EGRESOS TAXI</span><strong id="kEgrTaxi">$0.00</strong></div>
@@ -372,7 +372,8 @@
               <th>Total km</th>
               <th>Combustible</th>
               <th>Efectivo</th>
-              <th>Transferencia</th>
+              <th>B. Pichincha</th>
+              <th>B. de Loja</th>
               <th>Valor del día</th>
               <th>Chofer</th>
               <th>Egreso (detalle)</th>
@@ -464,14 +465,16 @@
   document.getElementById("dFecha").value = hoy.toISOString().slice(0, 10);
   document.getElementById("filtroMes").value = hoy.toISOString().slice(0, 7);
 
-  // Cálculo automático de Valor del día = Efectivo + Transferencia
+  // Cálculo automático de Valor del día = Efectivo + Banco Pichincha + Banco de Loja
   function actualizarValorDiaAuto() {
     const ef = parseFloat(document.getElementById("cEfectivo").value) || 0;
-    const tr = parseFloat(document.getElementById("cTransferencia").value) || 0;
-    document.getElementById("cValorDia").value = (ef + tr).toFixed(2);
+    const tp = parseFloat(document.getElementById("cTransPichincha").value) || 0;
+    const tl = parseFloat(document.getElementById("cTransLoja").value) || 0;
+    document.getElementById("cValorDia").value = (ef + tp + tl).toFixed(2);
   }
   document.getElementById("cEfectivo").addEventListener("input", actualizarValorDiaAuto);
-  document.getElementById("cTransferencia").addEventListener("input", actualizarValorDiaAuto);
+  document.getElementById("cTransPichincha").addEventListener("input", actualizarValorDiaAuto);
+  document.getElementById("cTransLoja").addEventListener("input", actualizarValorDiaAuto);
 
   // Botón directo para tomar foto y mostrar vista previa
   document.getElementById("btnTomarFoto").onclick = () => {
@@ -700,20 +703,15 @@
     const egresoDetalle = document.getElementById("cEgresoDetalle").value.trim() || "-";
     const egresoValor = parseFloat(document.getElementById("cEgresoValor").value) || 0;
     const efectivo = parseFloat(document.getElementById("cEfectivo").value) || 0;
-    const transferencia = parseFloat(document.getElementById("cTransferencia").value) || 0;
-    const comprobante = document.getElementById("cComprobante").value.trim();
+    const transPichincha = parseFloat(document.getElementById("cTransPichincha").value) || 0;
+    const transLoja = parseFloat(document.getElementById("cTransLoja").value) || 0;
+    const transferencia = transPichincha + transLoja;
     const valorDia = efectivo + transferencia;
     const msg = document.getElementById("msgConductor");
 
     if (!fecha || !kmFinal || !foto || valorDia <= 0) {
       msg.className = "msg err";
       msg.textContent = "Completa fecha, km final, foto y efectivo o transferencia mayor a 0.";
-      return;
-    }
-
-    if (transferencia > 0 && !comprobante) {
-      msg.className = "msg err";
-      msg.textContent = "Ingresa el N° de comprobante / banco de la transferencia.";
       return;
     }
 
@@ -726,14 +724,13 @@
       await addDoc(collection(db, "registros_diarios"), {
         taxiId, fecha, conductor, kmFinal, fotoUrl,
         combustible, egresoDetalle, egresoValor,
-        efectivo, transferencia, comprobante, valorDia,
+        efectivo, transPichincha, transLoja, transferencia, valorDia,
         creadoEn: new Date().toISOString()
       });
 
       msg.className = "msg ok";
       msg.textContent = `Guardado en ${configUnidades[taxiId].placa}.`;
 
-      const lineaComp = transferencia > 0 ? ` (${comprobante})` : "";
       const textoWA =
         `*REPORTE DIARIO - TAXI TC*\n` +
         `• *Unidad:* ${configUnidades[taxiId].placa}\n` +
@@ -743,7 +740,8 @@
         `• *Combustible:* $${combustible.toFixed(2)}\n` +
         `• *Egreso:* ${egresoDetalle} ($${egresoValor.toFixed(2)})\n` +
         `• *Efectivo:* $${efectivo.toFixed(2)}\n` +
-        `• *Transferencia:* $${transferencia.toFixed(2)}${lineaComp}\n` +
+        `• *Transf. Banco Pichincha:* $${transPichincha.toFixed(2)}\n` +
+        `• *Transf. Banco de Loja:* $${transLoja.toFixed(2)}\n` +
         `• *Total del día:* $${valorDia.toFixed(2)}\n\n` +
         `Foto del odómetro guardada en la app.`;
 
@@ -763,8 +761,8 @@
       document.getElementById("cEgresoDetalle").value = "";
       document.getElementById("cEgresoValor").value = "0";
       document.getElementById("cEfectivo").value = "0";
-      document.getElementById("cTransferencia").value = "0";
-      document.getElementById("cComprobante").value = "";
+      document.getElementById("cTransPichincha").value = "0";
+      document.getElementById("cTransLoja").value = "0";
       document.getElementById("cValorDia").value = "0.00";
     } catch (e) {
       msg.className = "msg err";
@@ -821,8 +819,8 @@
           kmInicial,
           totalKm,
           efectivo: r.efectivo || 0,
-          transferencia: r.transferencia || 0,
-          comprobante: r.comprobante || "",
+          transPichincha: r.transPichincha || 0,
+          transLoja: r.transLoja || 0,
           chofer: cfg.pagoChofer,
           totalDuena
         };
@@ -854,7 +852,8 @@
     const sumKm = delMes.reduce((a, b) => a + b.totalKm, 0);
     const sumComb = delMes.reduce((a, b) => a + (b.combustible || 0), 0);
     const sumEf = delMes.reduce((a, b) => a + (b.efectivo || 0), 0);
-    const sumTr = delMes.reduce((a, b) => a + (b.transferencia || 0), 0);
+    const sumTp = delMes.reduce((a, b) => a + (b.transPichincha || 0), 0);
+    const sumTl = delMes.reduce((a, b) => a + (b.transLoja || 0), 0);
     const sumValor = delMes.reduce((a, b) => a + (b.valorDia || 0), 0);
     const sumChofer = delMes.reduce((a, b) => a + b.chofer, 0);
     const sumEgrTaxi = delMes.reduce((a, b) => a + (b.egresoValor || 0), 0);
@@ -864,7 +863,8 @@
     document.getElementById("kKm").textContent = `${sumKm.toLocaleString()} km`;
     document.getElementById("kComb").textContent = `$${sumComb.toFixed(2)}`;
     document.getElementById("kEfectivo").textContent = `$${sumEf.toFixed(2)}`;
-    document.getElementById("kTransferencia").textContent = `$${sumTr.toFixed(2)}`;
+    document.getElementById("kTransPichincha").textContent = `$${sumTp.toFixed(2)}`;
+    document.getElementById("kTransLoja").textContent = `$${sumTl.toFixed(2)}`;
     document.getElementById("kValor").textContent = `$${sumValor.toFixed(2)}`;
     document.getElementById("kChofer").textContent = `$${sumChofer.toFixed(2)}`;
     document.getElementById("kEgrTaxi").textContent = `$${sumEgrTaxi.toFixed(2)}`;
@@ -876,7 +876,6 @@
     tbody.innerHTML = "";
     delMes.forEach(r => {
       const tr = document.createElement("tr");
-      const compHtml = r.comprobante ? `<span class="nota-comp">${r.comprobante}</span>` : "";
       tr.innerHTML = `
         <td><span class="badge ${r.taxiId === 'taxi2' ? 'badge-t2' : ''}">${r.placaActual}</span></td>
         <td>${r.fecha}</td>
@@ -886,7 +885,8 @@
         <td><strong>${r.totalKm}</strong></td>
         <td>$${(r.combustible || 0).toFixed(2)}</td>
         <td>$${(r.efectivo || 0).toFixed(2)}</td>
-        <td>$${(r.transferencia || 0).toFixed(2)}${compHtml}</td>
+        <td>$${(r.transPichincha || 0).toFixed(2)}</td>
+        <td>$${(r.transLoja || 0).toFixed(2)}</td>
         <td>$${(r.valorDia || 0).toFixed(2)}</td>
         <td>$${r.chofer.toFixed(2)}</td>
         <td>${r.egresoDetalle}</td>
